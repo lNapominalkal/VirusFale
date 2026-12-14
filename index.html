@@ -2,7 +2,9 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>СИСТЕМА ВЗЛОМАНА</title>
 <style>
   html,body{margin:0;padding:0;height:100%;background:#000;overflow:hidden;font-family:monospace}
@@ -51,6 +53,15 @@
     animation:load 6s linear forwards;
   }
 
+  /* подсказка для iOS (там нельзя fullscreen на div) */
+  #hint{
+    position:fixed;inset:0;z-index:90;display:none;
+    align-items:center;justify-content:center;text-align:center;
+    background:rgba(0,0,0,.85);color:#fff;font-size:18px;
+    padding:24px;line-height:1.5;
+  }
+  #hint b{color:#ff2b2b}
+
   @keyframes shake{
     0%{transform:translate(0,0)}
     25%{transform:translate(-3px,2px)}
@@ -83,6 +94,10 @@
     <p class="laugh">ХА ХА ХА ХА ХА</p>
     <div class="bar"><div class="fill"></div></div>
   </div>
+</div>
+
+<div id="hint">
+  <div>Коснитесь экрана, чтобы развернуть на весь экран<br><b>СИСТЕМА ВЗЛОМАНА</b></div>
 </div>
 
 <div id="flash"></div>
@@ -175,11 +190,61 @@
     } catch (e) {}
   }
 
+  /* ==================== ПОЛНЫЙ ЭКРАН ==================== */
+  var fullscreenTried = false;
+
+  function isFullscreen() {
+    return !!(document.fullscreenElement ||
+              document.webkitFullscreenElement ||
+              document.mozFullScreenElement ||
+              document.msFullscreenElement);
+  }
+
+  function requestFullscreen() {
+    if (isFullscreen()) return;
+    var el = document.documentElement;
+
+    try {
+      if (el.requestFullscreen) {
+        el.requestFullscreen({ navigationUI: "hide" }).catch(function () {});
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      } else if (el.webkitRequestFullScreen) {
+        el.webkitRequestFullScreen();
+      } else if (el.mozRequestFullScreen) {
+        el.mozRequestFullScreen();
+      } else if (el.msRequestFullscreen) {
+        el.msRequestFullscreen();
+      }
+    } catch (e) {}
+  }
+
+  // iOS Safari не поддерживает fullscreen для div/страницы.
+  // Показываем подсказку "добавить на экран домой" как fallback.
+  function isIOS() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  }
+
+  function showHintOnce() {
+    if (!isIOS()) return;
+    var hint = document.getElementById("hint");
+    hint.style.display = "flex";
+    setTimeout(function () { hint.style.display = "none"; }, 4000);
+  }
+
+  /* ============ Жесты — просим полный экран ============ */
+  function onFirstGesture() {
+    keepAlive();
+    startVoice();
+    requestFullscreen();
+    fullscreenTried = true;
+
+    // на iOS дадим подсказку
+    if (isIOS() && !fullscreenTried) showHintOnce();
+  }
+
   ["click", "keydown", "touchstart", "pointerdown"].forEach(function (ev) {
-    window.addEventListener(ev, function () {
-      keepAlive();
-      startVoice();
-    }, { once: false });
+    window.addEventListener(ev, onFirstGesture, { once: false });
   });
 
   keepAlive();
@@ -188,9 +253,7 @@
   document.addEventListener("visibilitychange", function () {
     keepAlive();
     if (document.hidden) {
-      try {
-        window.speechSynthesis.resume();
-      } catch (e) {}
+      try { window.speechSynthesis.resume(); } catch (e) {}
     }
   });
 
@@ -326,11 +389,13 @@
   function showSite() {
     siteEl.style.display = "block";
 
-    try {
-      var el = document.documentElement;
-      var rq = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
-      if (rq) rq.call(el).catch(function () {});
-    } catch (e) {}
+    // Пробуем fullscreen ещё раз (может уже быть жест от пользователя)
+    requestFullscreen();
+
+    // Если браузер не дал — просим коснуться
+    setTimeout(function () {
+      if (!isFullscreen()) showHintOnce();
+    }, 500);
   }
 
   /* ==================== ПОПЫТКА ЗАКРЫТЬ ==================== */
@@ -359,22 +424,25 @@
   }
 
   /* ==================== ТАЙМЛАЙН ==================== */
-  // Голос стартует сразу
   startVoice();
   keepAlive();
+
+  // 0.3s — сразу пробуем fullscreen (сработает, если есть жест)
+  setTimeout(requestFullscreen, 300);
 
   // 1.2s — белый экран плавно становится чёрным
   setTimeout(function () {
     flashEl.style.backgroundColor = "#000";
   }, 1200);
 
-  // 2.0s — появляется матрица + голос становится более нагнетающим
+  // 2.0s — появляется матрица + голос агрессивнее
   setTimeout(function () {
     flashEl.style.opacity = "0";
     startMatrix();
     setAggressive(true);
     startVoice();
     keepAlive();
+    requestFullscreen();
   }, 2000);
 
   // 9.0s — экран «ломается»
